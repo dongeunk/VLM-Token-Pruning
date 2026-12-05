@@ -1,4 +1,4 @@
-# VLM Token Efficiency
+# VLM Token Pruning
 
 **제한된 시각 토큰 예산에서 어떤 정보를 보존해야 하는가?**
 
