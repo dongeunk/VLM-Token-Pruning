@@ -2,7 +2,17 @@
 
 Study5 원본에서 선택 코드, 합성 검증, GPU 진입점을 복사했다. 공개 보고서의 개인 경로와 원시 입력 식별자를 정리했다. 원본 결과에서 집계 CSV/JSON과 결과 그림을 생성했다. 별도 Study4 체크아웃 없이 공개 CPU 검증을 실행할 수 있다.
 
-원본 이미지·주석·평가 Manifest·모델 캐시·학습 가중치·원시 응답 DB·체크포인트·원시 GPU 로그·Tensor·로컬 감사 원본·권리 미확인 PDF·Study3 파일은 미포함이다.
+원본 이미지·주석·평가 Manifest·모델 캐시·학습 가중치·원시 응답 DB·체크포인트·원시 GPU 로그·Tensor·로컬 감사 원본·권리 미확인 PDF와 그 밖에 공개 범위에 포함되지 않은 연구 자료는 제외했다.
+
+## 후속 Full 평가 추가 자료
+
+- [후속 Full 평가 집계](results/full_followup_summary.json)에는 방법별 혼동행렬과 점수, Full 대비 차이·신뢰구간·정오 전환 합계를 담았다.
+- [후속 Full 평가 검증 근거](docs/STUDY5_FULL_FOLLOWUP_VALIDATION.md)에는 본 평가와 일치한 조건, 결과 대조 방법, 공개 자료로 검산할 수 있는 범위를 정리했다.
+- 후속 자료는 전체 집계만 제공한다. 이미지별·문항별 기록과 원본 입력의 제외 범위는 위와 같다.
+
+## 최초 공개 파일 목록
+
+아래 바이트 수는 [최초 Study5 공개 커밋의 파일 목록](https://github.com/dongeunk/vlm-token-efficiency/blob/5e5af236e8601e1ccd2495fbf9628fad4f82a728/study5/PUBLIC_FILES.md)에 기록된 값이다.
 
 | 파일 | 바이트 |
 |---|---:|
