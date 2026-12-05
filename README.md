@@ -1,288 +1,155 @@
 # VLM Token Efficiency
 
-SmolVLM에서 시각 토큰을 줄이면서 객체 존재 판정에 필요한 단서를 얼마나 보존할 수 있는지 살펴본 연속 연구다. 연구마다 공간 보장, 예산 할당, 대표 토큰 선택을 각각 다뤘다.
+**제한된 시각 토큰 예산에서 어떤 정보를 보존해야 하는가?**
 
-| 연구 | 핵심 질문과 방법 |
-|---|---|
-| [Study1 · Coverage와 공간 하한](research/first_study/README.md) | 질문 비의존 표현 Coverage에서 최소 지역 대표를 두는 것이 도움이 되는가? Global Coverage와 공간 하한을 비교했다. |
-| [Study2 · 지역 예산 할당](research/second_study/README.md) | K64에서 지역별 예산을 Coverage로 배정하는 것이 Laplacian 배정에 도움이 되는가? 공통 ERC 기반 선택·Decoder 아래 비교했다. |
-| [Study4 · 공간 대표 선택](study4/README.md) | 질문 가중 Coverage에서 같은 K64로 공간 보장과 대표 선택 기준을 바꾸면 무엇이 달라지는가? 첫 Prefill 전에 Visual64로 압축했다. |
-| [Study5 · Query Attention과 Coverage Ablation](study5/README.md) | 공간 제약과 K64 completion 규칙의 정확도 차이를 분리해 비교했다. |
+시각언어모델(VLM)의 시각 토큰을 줄일 때 공간적 구조, 표현 커버리지, 질문 관련성이 질문 응답 성능에 미치는 영향을 연구한 개인 연구 프로젝트다.
 
-## Study4 대표 결과
+- 공간별 최소 토큰 보장은 빈 영역을 줄였지만, 정확도 개선을 보장하지 않았다.
+- 질문 관련성을 반영한 경우에도 표현 커버리지와 질문 응답 정확도는 항상 일치하지 않았다.
+- Study5의 단일 SmolVLM·K64 탐색적 평가에서 질문 Attention으로 선택한 H와 I는 전역 Coverage 기준선 A보다 정확도가 각각 13.08%p 높았다.
 
-SmolVLM-256M-Instruct, 공식 POPE Random Dev100 이미지 100장·600문항, pruned 조건 Visual K64. Full은 모든 시각 토큰을 사용했다.
+## 1. 연구 배경
 
-| 방법 | Strict Accuracy | Strict F1 |
-|---|---:|---:|
-| Full | 86.33% | 84.47% |
-| A · CoverPruner-style Global Coverage | 65.83% | 48.10% |
-| D · Grid-Query Attention | 69.17% | 55.42% |
-| F · Grid-Constrained Coverage | 63.67% | 42.93% |
+시각언어모델은 이미지에서 추출한 시각 토큰을 언어모델에 전달한다. 입력 이미지가 크거나 여러 부분 이미지로 나뉘면 시각 토큰이 늘어나 추론에 필요한 연산량과 메모리 사용량도 증가한다.
 
-D−A는 Accuracy **+3.33%p**, F1 **+7.32%p**였다. Accuracy 차이의 이미지 단위 paired bootstrap 95% CI는 **[+0.67, +6.17]%p**였다. A는 SmolVLM 이식 기준선이다. F는 A보다 정확도가 낮았다. 이 비교는 Dev100 탐색적 평가이며 독립 Test를 수행하지 않았다. 종단간 가속은 확립되지 않았다. [최종 보고서](study4/docs/STUDY4_FINAL_RESEARCH_REPORT.md) · [한국어 요약](study4/docs/STUDY4_RESEARCH_SUMMARY.md) · [결과표](study4/results/performance.csv)
+시각 토큰 가지치기(Visual Token Pruning)는 일부 토큰을 제거하면서 질문에 답하는 데 필요한 정보를 보존하는 방법이다. K64는 가지치기 후 시각 토큰을 64개 남기는 조건이다. POPE는 이미지에 특정 객체가 있는지 Yes/No 질문으로 평가하는 벤치마크다.
 
-A는 전역 greedy 64개를 선택한다. B–F는 5×5 셀당 한 개씩 선택한 뒤 동일 Coverage로 39개를 추가한다. 대표 선택 기준은 중심 거리(B), 코사인 medoid(C), 질문 Attention(D), Vision Attention(E), 공간 제약 Coverage(F)다. [방법과 실행 조건](study4/README.md)
+Study4·5의 K64 본 평가에서는 원본 시각 토큰이 832개인 입력에서 768개(92.31%), 1,088개인 입력에서 1,024개(94.12%)를 제거했다. 이 비율은 입력 시각 토큰의 감소율이다.
 
-## Study5 · Query Attention과 Coverage Ablation
+관련 논문을 조사하면서 두 가지 접근에 관심을 갖게 됐다.
 
-Study4에서 관찰한 D의 개선을 공간 분할, 질문 Attention, Coverage의 관점에서 분해했다. SmolVLM-256M-Instruct의 Visual K64에서 Exploratory Candidate79 이미지 79장·474문항에 대한 GPU 응답 2,370개를 비교했다.
+- **S²Prune:** 공간별 최소 토큰 수를 보장하고 영역의 구조적 특성에 따라 토큰을 배분한다.
+- **CoverPruner:** 남겨진 토큰이 원본 시각 토큰 전체의 특징을 얼마나 잘 대표하는지를 커버리지(Coverage)로 평가한다.
 
-| 방법 | Strict Accuracy | Strict F1 |
-|---|---:|---:|
-| A · Global Coverage64 | 62.24% | 39.32% |
-| D · Grid Query25 + Coverage39 | 65.61% | 47.59% |
-| G · Global Query25 + Coverage39 | 67.09% | 51.25% |
-| H · Global Query Top-64 | **75.32%** | 67.77% |
-| I · Grid Query25 + Global Query39 | **75.32%** | **67.95%** |
+이미지 전체의 특징을 잘 대표하는 것이 각 영역의 정보나 질문에 필요한 정보까지 충분히 보존한다는 의미인지는 의문이 들었다. 이를 확인하기 위해 두 논문의 핵심 아이디어를 결합하고 각 요소가 실제 질문 응답 성능에 미치는 영향을 비교했다.
 
-주 비교 D−G는 Accuracy **−1.48%p**, 95% 이미지 단위 paired bootstrap CI **[−4.01, +1.27]%p**였다. 격자 제약의 추가 정확도 이점은 확인되지 않았다. 같은 Seed25에서 Query로 39개를 추가한 I/H는 Coverage를 사용한 D/G보다 정확도가 높았고 평균 Coverage 점수는 낮았다. 단일 전역 Query 순위를 사용하는 H가 가장 단순한 공동 최고 Accuracy 방법이었다.
+## 2. 전체 연구 방향
 
-Candidate79의 완전한 독립성은 미확정이다. 단일 SmolVLM 모델, K64, POPE 객체 존재 판별에서 얻은 탐색적 결과다. Study5에는 Full 직접 평가와 End-to-End 가속 검증이 없고, 보조 비교의 다중 비교는 미보정이다. Left-Padding FP16 parity BLOCKER가 남아 있다. [Study5 재현 범위](study5/README.md) · [최종 보고서](study5/docs/STUDY5_FINAL_RESEARCH_REPORT.md) · [한국어 요약](study5/docs/STUDY5_RESEARCH_SUMMARY.md) · [집계](study5/results/candidate_summary.json)
+1차 실험에서 두 논문의 아이디어를 처음 결합했지만 공간별 최소 보장이 정확도 향상으로 이어진다는 근거를 얻지 못했다. 초기 실험 설계를 재검토하고 두 논문을 각각 기준선으로 삼는 두 가지 연구 방향을 계획했다.
 
-
-## 재현과 자료
-
-Study4의 합성 CPU 테스트와 집계 검산은 공개 파일로 실행할 수 있다. 기존 평가 환경은 GTX 1660 SUPER, Python 3.11, PyTorch 2.13.0+cu126, Transformers 5.15.1이며 Study4는 Batch1 No-Padding·SDPA·FP16을 사용했다. 공개본의 전체 GPU 재생에는 별도 연구 입력과 Runner가 필요하다. 모델·주석·이미지는 각 공식 출처에서 받는다. [Study4 재현 절차](study4/README.md#재현) · [SmolVLM](https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct) · [COCO](https://cocodataset.org/#download) · [POPE](https://github.com/RUCAIBox/POPE)
-
----
-
-## 기존 Study1·Study2 공개 기록
-
-아래는 이전 공개 시점의 README 기록이다. 본문의 상태 표기는 당시 시점을 기준으로 한다.
-
-
-
-# VLM Token Efficiency — 1차·2차 연구
-
-기존 1차 공개 커밋66bbfaf를 보존하고, 후속1차80이미지 결과와2차 S0–S4-A 결과를 별도 공개 view로 추가하는 검토안이다. Commit·Push는 아직 하지 않았다.
-
-- [1차 후속800/320 결과](research/first_study/README.md) · 기존 30이미지 파일럿 원문은 아래에 그대로 보존.
-- [2차 연구 S0–S4-A](research/second_study/README.md) · [S3-C 본 평가](research/second_study/reports/S3C.md) · [S4-A 원인 분석](research/second_study/reports/S4A.md).
-- [현재 공개 범위·권리/의존성 HOLD](docs/SECOND_STUDY_RELEASE_SCOPE.md) · [새 후보 목록](docs/publication/FILE_LIST.md).
-
-기존 루트 PUBLICATION_MANIFEST.json은66bbfaf의 역사적 snapshot 기록으로 보존한다. 현재 추가 안내가 붙은 README와 새 후보의 hash는 docs/publication/UPLOAD_MANIFEST.json에서 구분한다.
-
-## 2차 본 평가 핵심 결과
-
-SmolVLM-256M-Instruct, GTX1660 SUPER6GB, FP16/eager, batch1, greedy16. Pruning은 Local48+Global16=K64, Local4×4와 공통 Layer-0 ERC/Cell/Global 규칙을 사용했다. 네 방법의 고정200이미지·1200문항·4800 Generation이 완료됐다. 새 준비 과정에서는 GPU/Generation을 하지 않았다.
-
-|방법|Semantic Accuracy|Semantic F1|Invalid/1200|
-|---|---:|---:|---:|
-|Full|83.333%|85.481%|78|
-|S2-L|80.917%|83.470%|54|
-|S2-U|80.583%|83.226%|55|
-|S2-C|80.250%|82.904%|57|
-
-주 비교 C−L F1은 **−0.566%p**, 기존 image-paired bootstrap95%CI **[−1.575,+0.432]%p**다. Coverage Allocation의 성능 우위는 확인되지 않았다. 공식 POPE Random 부분집합이며 전체 benchmark 점수가 아니다. Invalid를 분모에서 제거하지 않는다.
-
-S0구조/설계→S1 CPU→S2 Full/No-op/Pruning 기능→S3 데이터 고정·다양한 구조 검증·파일럿·본 평가→S4-A CPU 원인 분석으로 진행했다. C의 임시Coverage32 중 최종Local48 보존은평균2.625개였고, C/L 정답 변화는11개 개선·19개 악화였다. 후속 후보는 목적 전달/객체 정렬·demand 범위·생성 길이 민감도이며 아직 실행하지 않았다.
-
-**S²Prune-inspired SmolVLM adaptation**이다. 원본 Qwen S²Prune/CoverPruner 전체 재현으로 표기하지 않는다. 권리/의존성 HOLD 코드는 제외하고, 자체 CPU 평가 요약 부분만 제공한다. 현재 공개 범위는 aggregate-only 재현이며 원시 응답의 Parser 재실행이나 full GPU 실행을 제공하지 않는다.
-
-```console
-python -B tools/reproduce_summary_cpu.py
+```mermaid
+flowchart TD
+    S1["Study 1<br/>공간 보장과 표현 커버리지의 초기 결합"] --> R["실험 설계 재검토"]
+    R --> T1["S²Prune 중심<br/>지역별 예산 배분 변경"]
+    R --> T2["CoverPruner 중심<br/>공간별 최소 토큰 보장 추가"]
+    T1 --> S2["Study 2<br/>Coverage 기반 지역별 토큰 배분"]
+    T2 --> S4["Study 4<br/>공간별 대표 토큰 선택 기준 비교"]
+    S4 --> S5["Study 5<br/>공간 제약과 토큰 선택 기준의 효과 분리"]
 ```
 
-위 명령은200개 이미지의 저장 count vectors로 본 평가 지표를 검산한다. NumPy가 필요하며 모델/HOLD-helper import와 다운로드·GPU·Generation·파일 쓰기를 차단한다. `--bootstrap` 옵션은 별도로 기존10000회·seed42 CI를 재계산하며, 이번 정리에서는 실행하지 않았다. [소형 데이터와 재현 한계](research/second_study/README.md).
+[두 연구 방향의 초기 계획과 실제 구현](docs/RESEARCH_FLOW.md)
 
-기존 LICENSE/NOTICE와 MMTok 저작권·SPDX 고지는 유지한다. [기존 라이선스 범위](docs/LICENSING.md)와 [이번 추가 범위](docs/SECOND_STUDY_RELEASE_SCOPE.md)를 구분한다. 원본 C 작업 폴더·로컬 변경·기존 실험 결과는 이동/수정하지 않았다.
+## 3. 실험별 핵심 내용
 
----
+### [Study 1 — 공간별 토큰을 보장하면 정보 손실을 줄일 수 있을까?](research/first_study/README.md)
 
-## 아래는66bbfaf의 1차 README 원문 — 본문 그대로 보존
+공간별 대표 토큰을 먼저 하나씩 확보하고 남은 토큰을 전역 커버리지 기준으로 선택했다. 80장·160문항의 K64 평가에서 공간적 누락은 방지했지만 정확도 차이는 +1.25%p (95% CI [-1.875, +4.375]%p)였다. 동일 Local 후보를 사용하는 추가 비교에서도 공간 보장에 따른 정확도 이점을 확인하지 못했다.
 
-과거의 파일 수·준비/실행 상태는 원래 공개 시점의 기록이다. 현재 추가 공개 범위는 위 링크와 addendum을 따른다.
+이 결과를 바탕으로 두 논문의 아이디어를 각각의 기준선에 적용하는 두 가지 방향으로 연구를 나누었다.
 
-# Visual Token Pruning: Representational Coverage and Spatial Floors
+### [Study 2 — 지역별 토큰 수는 어떤 기준으로 배분해야 할까?](research/second_study/README.md)
 
-**Phase-one research snapshot | historical 30-question pilot**
+S²Prune의 공간 분할과 ERC 기반 대표 선택을 유지하고, 지역별 토큰 수를 Laplacian, 균등 배분, Coverage로 결정하는 방법을 비교했다. 200장·1,200문항 평가에서 Coverage 기반 배분은 Laplacian 기준선보다 높은 F1을 얻지 못했다.
 
-Can query-independent representational coverage preserve enough visual evidence for a small vision-language model, and does a minimum spatial allocation help? This personal research project studies that question with SmolVLM-256M-Instruct. It connects projected visual-token selection to actual language-model sequence shortening, checks the inference path, and examines failures rather than assuming spatial coverage guarantees answer quality.
+커버리지로 임시 선택한 32개 중 평균 2.625개만 최종 Local Token 집합에 남았다. 예산 배분 기준과 실제 토큰 선택 기준의 관계를 후속 질문으로 삼았다.
 
-**Main finding:** Spatial Floor + Global Coverage (Ours) guarantees local-region support, but is **not consistently better than Pure Global Coverage** on the fixed pilot. Ours scores 25/30 versus Pure GC 28/30 at K=64; both score 27/30 at K=128. These are exploratory results, not official full-POPE benchmark scores.
+### [Study 4 — 공간별 대표 토큰은 어떤 기준으로 선택해야 할까?](study4/README.md)
 
-## Release scope
+CoverPruner의 질문 가중 커버리지를 SmolVLM에 적용하고, 5×5 영역에서 대표 토큰 하나씩을 먼저 확보하는 다섯 가지 방법을 비교했다. Dev100의 600문항에서 질문 Attention 기반 대표 선택(D)은 전역 커버리지(A)보다 정확도가 3.33%p 높았다. 반면 커버리지에 공간 제약만 추가한 F는 정확도가 2.17%p 낮았다.
 
-This phase-one research snapshot contains 72 selected files and is authorized
-for GitHub publication. No experiment or test suite was run to prepare it.
-Publication completion is established by remote verification, not assumed here.
+D의 개선이 공간 제약 때문인지 질문 Attention 때문인지 구분하기 위해 후속 실험을 설계했다.
 
-- Random, Pure Global Coverage, Ours, shared inference/auditing/evaluation
-  source and selected tests are included.
-- The A/B coverage engine accepts externally supplied quotas. The image-to-quota
-  orchestration and historical five-method runner remain withheld.
-- The S2Prune reference implementation and ten associated files stay on HOLD.
-  Rights HOLD and dependency HOLD are distinguished in [CODE_AVAILABILITY](docs/CODE_AVAILABILITY.md).
-- Model weights/cache, dataset annotations/manifests, raw predictions,
-  original images and photograph-containing figures are not included.
-- Apache-2.0 applies within the file-level scope in [LICENSING](docs/LICENSING.md).
-  MMTok attribution and changes are recorded in [NOTICE](NOTICE).
-- Existing [vlm.py](vlm.py) is retained byte-for-byte from its GitHub source.
-  Its license treatment is stated explicitly in LICENSING.
+### [Study 5 — 공간적 제약과 Coverage는 실제로 필요한가?](study5/README.md)
 
-The five-method results below are historical numerical evidence. They do not
-mean the full historical evaluation can be replayed from this release.
-See [included files](PUBLIC_FILES.md), [exclusions](EXCLUSIONS.md), and
-[release/privacy scope](docs/ETHICS_AND_RELEASE_SCOPE.md).
+초기 25개를 선택할 때의 공간 제약과 나머지 39개를 선택할 때의 기준을 분리했다. Candidate79의 474문항에서 공간 제약의 추가 정확도 이점을 확인하지 못했다. 동일 초기 토큰 집합에서 나머지를 질문 Attention으로 선택한 방법은 커버리지 추가 선택보다 높은 정확도를 기록했다.
 
-## Background and related work
+공간 제약과 커버리지를 모두 제거하고 전역 질문 Attention 상위 64개를 직접 선택한 H는 가장 단순한 공동 최고 정확도 방법이었다.
 
-Visual token pruning reduces the sequence passed to a VLM's language model. Attention, similarity, query relevance and spatial structure motivate different selection rules. This project separates an embedding-space coverage objective from a local minimum-allocation constraint.
+## 4. 대표 연구 결과
 
-The implementation history references MMTok's vectorized greedy coverage structure and S2Prune's spatial allocation ideas. CoverPruner attribution for the row-centered affinity remains unverified in the retained evidence. A 20-paper local literature inventory is documented with separate review states; file possession is not treated as completed reading. See [Literature Review](docs/LITERATURE.md).
+아래는 서로 다른 실험의 정확도를 직접 비교한 표가 아니라, 각 실험 내부의 통제된 주요 비교를 요약한 것이다.
 
-## Methods
+| 실험 | 주요 비교 | 성능 차이 | 95% 신뢰구간 (%p) |
+|---|---|---:|---:|
+| Study1 | Spatial Floor + Coverage − Pure Coverage (의미 기반 Accuracy) | +1.25%p | [-1.875, +4.375] |
+| Study2 | Coverage 배분 − Laplacian 배분 (의미 기반 F1) | -0.566%p | [-1.575, +0.432] |
+| Study4 | Grid Query + Coverage − Global Coverage (Strict Accuracy) | +3.33%p | [+0.67, +6.17] |
+| Study5 | Grid Query + Coverage − Global Query + Coverage (Strict Accuracy, 사전 등록 주 비교) | -1.48%p | [-4.01, +1.27] |
 
-For projected visual embeddings V in R^(N x D), normalize each row and define:
+### Study5의 구성 요소별 비교
+
+| 방법 | 토큰 선택 | Accuracy | F1-score |
+|---|---|---:|---:|
+| A | 전역 Coverage 64개 | 62.24% | 39.32% |
+| D | 영역별 Query 25개 + Coverage 39개 | 65.61% | 47.59% |
+| G | 전역 Query 25개 + Coverage 39개 | 67.09% | 51.25% |
+| H | 전역 Query 상위 64개 | **75.32%** | 67.77% |
+| I | 영역별 Query 25개 + 전역 Query 39개 | **75.32%** | **67.95%** |
+
+![Study5 성능 및 신뢰구간](study5/docs/figures/STUDY5_CANDIDATE79_RESULTS.png)
+
+위 표는 K64 다섯 방법의 본 평가다. 이후 같은 Candidate79 79장·474문항에서 별도로 실행한 Full의 Accuracy는 **83.76%**였다. 전역 Coverage(A)는 **62.24%**, 전역 Query 상위 64개(H)와 영역별 Query 25개에 전역 Query 39개를 더한 I는 각각 **75.32%**였다. H와 I는 각각 A보다 **13.08%p** 높고 Full보다 **8.44%p** 낮았다. [Study5 후속 Full 비교](study5/README.md#같은-candidate79에서의-후속-full-비교)
+
+이 결과는 단일 SmolVLM 모델과 K64, POPE Random의 탐색적 Candidate79 평가에 한정된다. Candidate79의 완전한 독립성은 미확정이다. 종단간 추론 효율은 검증하지 않았다. 주 비교 외 신뢰구간은 다중 비교 보정 없이 해석했다.
+
+## 5. 연구를 통해 확인한 점
+
+공간별 최소 토큰 보장으로 빈 영역을 줄일 수 있었지만, 그것만으로 정확도 개선이 보장되지는 않았다.
+
+표현 커버리지의 증가 역시 실제 질문 응답 정확도의 증가와 반드시 일치하지 않았다. 질문 관련성을 가중치로 반영한 이후에도 이와 같은 차이가 관찰됐다.
+
+이번 모델과 평가 조건에서는 질문 관련 Attention을 직접 이용하는 방법이 높은 정확도를 보였다. 다만 선택된 토큰이 실제 정답 객체의 정보를 얼마나 보존했는지는 직접 측정하지 않았고, 공간 제약이나 커버리지가 다른 질문 유형에서도 불필요하다고 일반화할 수 없다.
+
+연구의 핵심은 특정 가지치기 알고리즘의 우위를 주장하는 것이 아니라, 제한된 토큰 예산에서 어떤 정보를 남겨야 하는지 알아보기 위해 기존 선택 기준의 역할을 분리하고 검증하는 데 있다.
+
+## 6. 연구 환경 및 재현
+
+| 항목 | 환경 |
+|---|---|
+| 모델 | [SmolVLM-256M-Instruct](https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct) |
+| GPU | NVIDIA GTX 1660 SUPER 6GB |
+| 주요 평가 데이터 | [COCO](https://cocodataset.org/#download), [POPE Random](https://github.com/RUCAIBox/POPE) |
+| 주요 토큰 예산 | 64개 |
+| Study4·5 기록 환경 | Python 3.11.15, PyTorch 2.13.0+cu126, Transformers 5.15.1 |
+
+실험별 실행 조건과 재현 명령은 아래 안내에 모았다. 공개 집계 자료로 일부 지표와 신뢰구간을 검산할 수 있다. 전체 GPU 평가에는 원본 이미지, 고정 평가 입력, 모델과 일부 비공개 코드가 필요하다. [실험별 재현과 공개 범위](docs/PORTFOLIO_REPRODUCIBILITY.md)
+
+## 7. 후속 연구 방향
+
+- 독립 평가 집합과 복수 모델에서 주요 결과를 다시 검증한다.
+- 토큰 예산을 128개, 256개 등으로 변경해 효과적인 선택 기준이 달라지는지 확인한다.
+- 선택된 토큰과 실제 질문 대상 객체 위치를 비교해 정보 보존 가설을 직접 검증한다.
+- 객체 존재 여부 외에도 공간 관계, 개수, OCR 등 다양한 질문 유형을 비교한다.
+- 방법별 독립 실행을 통해 선택 비용과 전체 추론 속도, GPU 메모리를 측정한다.
+
+위 내용은 후속 연구 계획이며 완료된 실험 결과가 아니다.
+
+## 8. 저장소 구조
 
 ```text
-U = L2Normalize(V.float())
-M = U @ U.T
-A = clamp(M - M.mean(dim=1, keepdim=True), min=0)
-F(S) = sum_i max_{j in S} A[i,j]
+vlm-token-efficiency/
+├── README.md
+├── research/
+│   ├── first_study/     # Study1 설명, 평가 집계 및 보고서
+│   └── second_study/    # Study2 설명, 평가 집계 및 보고서
+├── study4/              # Study4 설명, 코드, 결과 및 검증 기록
+├── study5/              # Study5 설명, 코드, 결과 및 검증 기록
+├── src/                 # 공통 또는 기존 연구 코드
+├── results/             # 기존 공개 실험 결과
+├── environment/         # 실행 환경 자료
+├── tests/               # 검증 코드
+├── tools/               # 집계 검산 및 보조 도구
+├── docs/                # 상세 문서 및 공개 범위
+├── LICENSE
+└── NOTICE
 ```
 
-All demand weights are one. No query weighting is used. Greedy completion maintains current coverage, masks selected candidates with -infinity, and sorts only the final selection into the original visual-token order.
+## 참고 논문 및 자료
 
-| Method | Candidate pool after seeding | Spatial rule |
-| --- | --- | --- |
-| Random | All local + global tokens | Fresh CPU Generator(seed=42) for each image/budget; randperm, keep K, sort |
-| Pure GC | All local + global tokens | No floor or regional quota |
-| Ours | All local + global tokens | One regional affinity medoid per local region, then free global completion |
-| A: Local-only Coverage | Local tokens only | Same floor, affinity and all-N demand as B; free completion |
-| B: Laplacian Quota | Local tokens only | Same A inputs/scorer; completion additionally constrained by final regional quotas |
+- [S²Prune — Spatially Structured Visual Token Pruning for Multimodal Large Language Models](https://arxiv.org/abs/2609.01224v1) — 공간 분할, 지역별 토큰 배분 및 ERC 기반 선택
+- [CoverPruner — Who Speaks for the Pruned? Visual Token Pruning as Coverage Optimization](https://arxiv.org/abs/2609.03158v1)
+- [FastV](https://arxiv.org/abs/2403.06764)
+- [LLaVA-PruMerge](https://arxiv.org/abs/2403.15388)
+- [POPE](https://aclanthology.org/2023.emnlp-main.20/)
 
-B is an **allocation-only control**, not a full S2Prune reproduction: historical B inference uses neither recursive-cell selection nor actual ERC scores. A/B isolates the quota constraint; Ours/A isolates the completion candidate scope. Full definitions are in [METHODS](docs/METHODS.md).
-
-## Model and experiment settings
-
-| Item | Historical setting |
-| --- | --- |
-| Model | HuggingFaceTB/SmolVLM-256M-Instruct |
-| GPU | NVIDIA GTX 1660 SUPER, 6 GB |
-| Precision / attention | FP16 / eager |
-| Runtime | Python 3.11.15; Torch 2.13.0+cu126; Transformers 5.15.1 |
-| Data | Fixed original COCO POPE random subset: 30 questions, 15 Yes / 15 No, 30 distinct images |
-| Selection / sampling seed | 42 |
-| Budgets | K=64 with 4x4 regions (G=16); K=128 with 8x8 (G=64) |
-| Decoding | Greedy, do_sample=False, max_new_tokens=16, num_beams=1, batch=1 |
-| Prompt | Original annotation question, standard processor chat template, no appended answer instruction |
-| Cache | Fresh KV-cache for each generation |
-| Evaluation | Strict and visual_semantic_yes_no_v1; invalid is incorrect for accuracy |
-
-See [recorded environment](environment/observed_versions.json) and [reproduction limits](docs/REPRODUCIBILITY.md). G only labels spatial diagnostics for Random/Pure GC; it constrains floor-based selectors.
-
-## POPE 30-question results
-
-Each cell is correct answers / 30. All 300 pruning generations completed in the historical experiment. Stored Full Model responses were reused, not regenerated for this comparison.
-
-| Method | K64 Semantic | K64 Strict | K128 Semantic | K128 Strict |
-| --- | ---: | ---: | ---: | ---: |
-| Random | 25/30 | 19/30 | 28/30 | 19/30 |
-| Pure GC | 28/30 | 22/30 | 27/30 | 21/30 |
-| Ours | 25/30 | 23/30 | 27/30 | 24/30 |
-| A: Local-only | 28/30 | 24/30 | 26/30 | 22/30 |
-| B: Laplacian quota | 27/30 | 23/30 | 25/30 | 20/30 |
-
-The stored Full Model baseline is **Semantic 26/30 (86.67%)** and **Strict 18/30 (60.00%)**. Its 12 strict-invalid responses fell to 2 after separate semantic rescoring of the same raw outputs. That change is a parser/evaluation change, not a new model result.
-
-Semantic v1 was developed after examining output forms. Its function does not receive labels or question IDs, but held-out parser generalization is unverified. Strict results remain reported alongside it. See [RESULTS](docs/RESULTS.md) for invalid counts, paired outcomes and linked aggregate artifacts.
-
-## Inference-path validation
-
-Pruning is applied **after the vision encoder/projector and before LLM prefill**. Unselected visual placeholders are physically removed; all text, separators and other nonvisual tokens are retained. The selected embeddings and placeholders stay aligned and in original order.
-
-Historical K=N gates on N=832 and N=1088 report exact input-embedding and first-step-logit equality (maximum absolute difference 0), identical generated token IDs and identical raw answers. Identity validates the plumbing, not answer correctness.
-
-Actual Ours smoke examples demonstrate sequence shortening:
-
-| Case ID | N | K | Original LLM sequence | Pruned / audited prefill length |
-| --- | ---: | ---: | ---: | ---: |
-| q2794 | 832 | 64 | 879 | 111 |
-| q2794 | 832 | 128 | 879 | 175 |
-| q1603 | 1088 | 64 | 1143 | 119 |
-| q1603 | 1088 | 128 | 1143 | 183 |
-
-These are stored historical measurements; no model was loaded for this preparation. Vision/projector computation still processes all N tokens. Debug-hook generation times are not end-to-end speedup measurements.
-
-## Structural heterogeneity follow-up
-
-The post-hoc analysis uses regional Laplacian-variance complexity and H = population_std(C) / (mean(C) + 1e-8), separately for the two K/grid configurations. Low/Medium/High groups contain 10 images each, ranked by (H, image ID, question ID), without using correctness.
-
-- Ours has zero empty local regions at both budgets.
-- Pure GC has mean 0.2 empty regions at K64 and 9.8 at K128.
-- At K64, Pure GC already covers all regions on 25/30 images; all three Ours-only losses occur within that stratum.
-- High heterogeneity does not establish a general Ours advantage. The stored Spearman H-versus-paired-correctness-difference values are approximately 0.1861 and 0.0000.
-
-![Semantic accuracy by H group](results/pope_spatial_heterogeneity_30/figures/accuracy_by_heterogeneity_group.png)
-
-These photo-free plots were copied from the historical analysis. This is an S2Prune-inspired diagnostic, not a reproduction of its official heterogeneity figure. Nominal crop/token coordinates are not object masks or verified neural receptive fields. See [HETEROGENEITY](docs/HETEROGENEITY.md).
-
-## Available functionality and reproduction boundary
-
-| Task | Scope in this working copy |
-| --- | --- |
-| Read methods, source, aggregate JSON and anonymous CSV | Available without model/data downloads |
-| Synthetic checks of Random/GC/Ours, adapters and parsers | Source provided; requires a compatible environment; not run during preparation |
-| A/B synthetic engine checks with supplied quotas | Source provided; image-derived Laplacian quota workflow is withheld |
-| Single-image pruning examples | Need a separately supplied image, compatible environment and model cache |
-| Replay original POPE pilot/smoke | Requires withheld manifests, images and baseline/evidence artifacts |
-| Replay all historical comparison generations | Not available: integrated runner, raw baseline/input artifacts and other dependencies are withheld |
-| Recompute complete image-based H analysis | Not available: analysis runner/helper and original image inputs are withheld |
-| Feed aggregate exports to historical raw-data tools | Not supported; aggregate schemas are not raw-prediction replacements |
-
-The included test command is documentation only; it was not executed:
-
-~~~console
-python -B -m unittest discover -s tests -p "test_*.py" -v
-~~~
-
-Some tests import Transformers; tensor tests require Torch. Artifact-dependent
-checks may skip without private inputs. Passing static import/AST inspection
-does not establish runtime compatibility or a successful test suite.
-
-### Example requirements and side effects
-
-- `run_small_vlm.py` and `inspect_visual_tokens.py` may download model files;
-  their loaders are not offline-safe by default and do not pin a revision.
-- Other model examples require their documented local cache and inputs.
-  Example defaults such as `images/meta.webp` and diagnostic photos are absent.
-- `download_pope_pilot_images.py` performs network requests and writes reports
-  if explicitly invoked. It was not invoked for this preparation.
-- Plot/report utilities require the full historical schema and, for panels,
-  original images. The exported aggregate files are not drop-in replacements.
-- `vlm.py` is the original PyTorch/CUDA matrix-multiplication check. It is not
-  the VLM inference entry point and is not a data-free static check.
-
-No model, test, generation or benchmark ran during preparation. No automatic
-transition to GPU evaluation is configured. See [REPRODUCIBILITY](docs/REPRODUCIBILITY.md).
-
-## Limitations and open questions
-
-- One model, a single fixed 30-question sample and one Random seed; no statistical or benchmark-wide superiority claim.
-- K and G change together; the floor consumes 25% versus 50% of K.
-- Coverage objective value, regional support and VQA accuracy measure different things.
-- Object-specific evidence retention is unverified; zero-region counts do not prove object loss.
-- Semantic parser generalization is unverified; answer-format effects must be separated from recognition failures.
-- Original experiment code was untracked. Its execution commit is **not recorded**. No later commit is assigned retroactively.
-- Public copies are incomplete derived records, not byte-identical historical configs or complete execution evidence.
-
-Next work is proposed, not executed: cross K and G independently, match local/global budgets in downstream comparisons, use larger prespecified samples and additional seeds, validate object-coordinate evidence, and evaluate parsers on held-out responses.
-
-## Documentation and provenance
-
-- [Methods](docs/METHODS.md)
-- [Results and evaluation contract](docs/RESULTS.md)
-- [Heterogeneity analysis](docs/HETEROGENEITY.md)
-- [Reproducibility and provenance](docs/REPRODUCIBILITY.md)
-- [Literature and implementation references](docs/LITERATURE.md)
-- [Release scope](docs/ETHICS_AND_RELEASE_SCOPE.md)
-- [License scope](docs/LICENSING.md)
-- [License text](LICENSE) and [attribution notices](NOTICE)
-- [Public file manifest](PUBLICATION_MANIFEST.json)
-
-The manifest separates original SHA-256 from public-copy SHA-256 and lists transformations. Local paths are not represented as externally accessible links. Initial preparation did not stage, commit or upload files. Publication uses a separate clone and preserves existing repository history; the publication commit is identified by Git history. No Notion update or model execution accompanies publication.
-
-<!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Copyright 2026 dongeunk. Original project text only; external material retains its own rights. -->
+공개 자료와 코드는 기존 [LICENSE](LICENSE) 및 [NOTICE](NOTICE), 실험별 공개 범위에 따른다.
