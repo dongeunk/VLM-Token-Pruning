@@ -52,6 +52,10 @@ $A_{ij}$는 정규화된 시각 토큰의 코사인 유사도에서 행별 평�
 
 이 방법은 두 논문의 아이디어를 일부 결합한 변형이다. S²Prune의 전체 지역 예산 배분·ERC 알고리즘이나 CoverPruner의 질문 기반 가중치를 그대로 재현한 방법은 아니다. 공개 구현의 탐욕적 증가량 갱신 구조는 MMTok의 선택 코드를 참고했다. [구현 출처](../../docs/LITERATURE.md#confirmed-implementation-reference-mmtok) · [저작권 고지](../../NOTICE)
 
+![4×4 영역에서 Pure Coverage와 Spatial Floor + Coverage의 토큰 선택을 비교하는 개념도](figures/SPATIAL_FLOOR_CONCEPT.png)
+
+*알고리즘 개념도. 두 방법 모두 최종 64개를 남긴다. 격자의 점은 선택 방식을 설명하기 위해 단순화한 예시다.*
+
 ## 3. 실험 설계
 
 ### 실험 환경

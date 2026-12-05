@@ -10,6 +10,13 @@
 
 위 결과는 SmolVLM-256M-Instruct의 K64 조건과 POPE Random 탐색적 평가에 한정된다.
 
+| 실험 | 연구 내용 |
+|---|---|
+| [Study1](research/first_study/README.md) | 공간별 최소 토큰 보장 |
+| [Study2](research/second_study/README.md) | Coverage 기반 지역별 토큰 배분 |
+| [Study4](study4/README.md) | Attention과 Coverage를 결합한 가지치기 방법 제안 |
+| [Study5](study5/README.md) | 제안 방법의 검증 및 구성 요소별 분석 |
+
 ## 1. 연구 배경
 
 시각언어모델은 이미지에서 추출한 시각 토큰을 언어모델에 전달한다. 입력 이미지가 크거나 여러 부분 이미지로 나뉘면 시각 토큰이 늘어나 추론에 필요한 연산량과 메모리 사용량도 증가한다.
@@ -80,6 +87,26 @@ D의 개선이 공간 제약 때문인지 질문 Attention 때문인지 구분�
 | Study4 | Grid Query + Coverage − Global Coverage (Strict Accuracy) | +3.33%p | [+0.67, +6.17] |
 | Study5 | Grid Query + Coverage − Global Query + Coverage (Strict Accuracy, 사전 등록 주 비교) | -1.48%p | [-4.01, +1.27] |
 
+### Study4 — 제안 방법의 성능 비교
+
+Study4에서는 CoverPruner의 질문 가중 Coverage를 유지하면서 공간별 대표 토큰을 먼저 확보하는 방법을 비교했다. 그중 각 영역에서 질문 Attention이 가장 높은 토큰을 선택한 뒤 Coverage로 나머지 토큰을 추가하는 D가 가지치기 방법 중 가장 높은 성능을 기록했다.
+
+| 방법 | 토큰 선택 방식 | Accuracy | F1-score |
+|---|---|---:|---:|
+| Full | 전체 시각 토큰 사용 | 86.33% | 84.47% |
+| A | 전역 Coverage | 65.83% | 48.10% |
+| B | Grid-Center + Coverage | 61.50% | 37.40% |
+| C | Grid-Medoid + Coverage | 60.33% | 34.25% |
+| D (제안 방법) | Grid Query Attention + Coverage | **69.17%** | **55.42%** |
+| E | Grid-Vision Attention + Coverage | 58.67% | 29.94% |
+| F | Grid-Constrained Coverage | 63.67% | 42.93% |
+
+![Study4 Dev100의 방법별 성능과 A 대비 신뢰구간](study4/docs/figures/STUDY4_DEV100_RESULTS.svg)
+
+굵은 글씨는 가지치기 방법 중 최고 성능을 표시한다. D는 기준선 A보다 Accuracy **+3.33%p**(95% CI **[+0.67, +6.17]%p**), F1-score **+7.32%p**(95% CI **[+1.46, +13.60]%p**) 높았다.
+
+SmolVLM-256M-Instruct, Dev100 100장·600문항, K64 조건의 탐색적 평가다. 신뢰구간에 다중 비교 보정을 적용하지 않았다.
+
 ### Study5의 구성 요소별 비교
 
 | 방법 | 토큰 선택 | Accuracy | F1-score |
@@ -93,6 +120,8 @@ D의 개선이 공간 제약 때문인지 질문 Attention 때문인지 구분�
 ![Study5 성능 및 신뢰구간](study5/docs/figures/STUDY5_CANDIDATE79_RESULTS.png)
 
 위 표는 K64 다섯 방법의 본 평가다. 이후 같은 Candidate79 79장·474문항에서 별도로 실행한 Full의 Accuracy는 **83.76%**였다. 전역 Coverage(A)는 **62.24%**, 전역 Query 상위 64개(H)와 영역별 Query 25개에 전역 Query 39개를 더한 I는 각각 **75.32%**였다. H와 I는 각각 A보다 **13.08%p** 높고 Full보다 **8.44%p** 낮았다. [Study5 후속 Full 비교](study5/README.md#같은-candidate79에서의-후속-full-비교)
+
+Study4에서 제안한 D는 Study5의 다른 평가 표본에서도 기준선 A보다 정확도가 **3.38%p** 높았다. 그러나 공간 제약과 Coverage의 효과를 분리한 Study5에서는 질문 Attention만으로 선택하는 H가 D보다 정확도가 **9.70%p** 높았다. D의 기준선 대비 개선은 다시 관찰됐으며, 그 개선에 제안한 결합 방식이 얼마나 기여했는지는 추가 검증이 필요하다. 각 차이는 해당 실험 안에서 동일한 평가 표본으로 계산했다.
 
 이 결과는 단일 SmolVLM 모델과 K64, POPE Random의 탐색적 Candidate79 평가에 한정된다. Candidate79의 완전한 독립성은 미확정이다. 종단간 추론 효율은 검증하지 않았다. 주 비교 외 신뢰구간은 다중 비교 보정 없이 해석했다.
 
@@ -120,10 +149,14 @@ D의 개선이 공간 제약 때문인지 질문 Attention 때문인지 구분�
 
 ## 7. 후속 연구 방향
 
-- 독립 평가 집합과 복수 모델에서 주요 결과를 다시 검증한다.
-- 토큰 예산을 128개, 256개 등으로 변경해 효과적인 선택 기준이 달라지는지 확인한다.
+**왜 CoverPruner 원논문과 본 연구에서 상반된 결과가 나타났는가?**
+
+- 원논문과 본 연구의 구현 차이를 점검한다.
+- 질문 Attention 가중치의 영향을 분석한다.
+- 토큰 예산을 128개, 256개 등으로 변경해 압축률에 따른 성능 변화를 비교한다.
 - 선택된 토큰과 실제 질문 대상 객체 위치를 비교해 정보 보존 가설을 직접 검증한다.
-- 객체 존재 여부 외에도 공간 관계, 개수, OCR 등 다양한 질문 유형을 비교한다.
+- 독립 평가 집합에서 다시 검증하고, 객체 존재 여부 외에도 공간 관계, 개수, OCR 등 다양한 질문 유형을 비교한다.
+- 다른 VLM 구조와 모델 규모에서 선택 방식의 상대 성능을 비교한다.
 - 방법별 독립 실행을 통해 선택 비용과 전체 추론 속도, GPU 메모리를 측정한다.
 
 위 내용은 후속 연구 계획이며 완료된 실험 결과가 아니다.

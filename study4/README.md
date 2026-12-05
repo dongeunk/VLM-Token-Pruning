@@ -76,6 +76,10 @@ SmolVLM의 Local Token과 Global Token의 명목 중심을 같은 원본 이미�
 
 각 영역에서 질문 관련 Attention 원점수가 가장 높은 시각 토큰을 선택한다. 영역의 평균적인 특징보다 현재 질문과 관련성이 높은 정보를 먼저 확보하려는 방법이다.
 
+![5×5 영역별 질문 Attention 선택에서 시작해 질문 가중 Coverage로 64개를 완성하는 D의 개념도](docs/figures/GRID_QUERY_COVERAGE_CONCEPT.png)
+
+*알고리즘 개념도. 질문 Attention 점수는 압축 전 입력의 첫 Decoder 층 Q/K로 계산하고, 선택한 시각 토큰과 비시각 토큰으로 첫 Prefill을 시작한다.*
+
 **④ Grid-Vision Attention (E)**
 
 Vision Encoder의 마지막 Attention 층에서 다른 시각 패치로부터 받는 Attention을 집계해 Projector 토큰에 대응시키고, 각 영역에서 점수가 가장 높은 토큰을 선택한다. 질문과 관계없이 이미지 자체에서 중요하게 처리되는 토큰을 확보하려는 방법이다.
