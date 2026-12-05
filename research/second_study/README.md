@@ -214,6 +214,8 @@ Accuracy, Precision, Recall, F1-score를 계산했다. 명확한 Yes/No 응답�
 | S2-U | 121.951 | 55.55% |
 | S2-C | **122.730** | **55.91%** |
 
+> 전체 토큰 대비 Coverage 비율은 각 이미지의 Full Coverage를 기준으로 정규화한 뒤 평균한 값이다. 따라서 표에 표시된 평균 Coverage의 단순 비율과는 다를 수 있다.
+
 S2-C는 가지치기 방법 중 가장 높은 평균 커버리지 점수를 보였지만 질문 응답 정확도는 가장 낮았다.
 
 | S2-L → S2-C 정답 변화 | 전체 문항 수 | Coverage 증가 | Coverage 감소 |
