@@ -42,11 +42,15 @@ CoverPruner의 질문 가중 커버리지 선택을 유지하면서 S²Prune에�
 
 ### 실제 Study4
 
-SmolVLM에서 질문 가중 Coverage를 구현하고 전역 Coverage A와 다섯 공간 대표 선택 방법 B~F를 비교했다. Grid-Center, Medoid, Query Attention, Vision Attention, Grid-Constrained Coverage를 비교한 결과 D의 정확도가 A보다 3.33%p 높았다(Dev100). 반면 동일 Coverage에 공간 제약을 추가한 F는 A보다 2.17%p 낮았다. D의 결과만으로는 공간 제약과 질문 Attention의 독립적 효과를 구분할 수 없었다.
+SmolVLM에서 질문 가중 Coverage를 구현하고 전역 Coverage A와 다섯 공간 대표 선택 방법 B~F를 비교했다. Grid-Center, Medoid, Query Attention, Vision Attention, Grid-Constrained Coverage를 비교한 결과 D의 정확도가 A보다 3.33%p 높았다(Dev100). 반면 동일 Coverage에 공간 제약을 추가한 F는 A보다 2.17%p 낮았다. D의 F1도 A보다 7.32%p 높았다. 질문 Attention만으로 64개를 고르는 비교군이 없어 이 향상이 공간 제약과 커버리지를 결합한 효과인지, 질문 관련성이 높은 토큰을 고른 효과인지 분리하기 어려웠다.
 
 ### 실제 Study5
 
 Study4의 D를 초기 25개 선택과 후속 39개 선택으로 나누어 비교했다. 동일한 Coverage 추가 선택에서 공간 제약만 바꾼 주 비교 D−G는 -1.48%p (95% CI [-4.01, +1.27]%p)였다. 동일 초기 집합에서 후속 선택을 Query Attention으로 바꿨을 때 I−D는 +9.70%p, H−G는 +8.23%p였다. H와 I가 공동 최고 정확도 75.32%를 기록했다.
+
+D는 Candidate79에서도 A보다 정확도가 3.38%p 높았다. 기준선 대비 개선은 다시 관찰됐으며, D−G와 동일 초기 집합의 추가 선택 비교는 그 개선을 결합 방식 전체의 효과로 해석하기 어렵다는 점을 보여준다.
+
+CoverPruner 원논문의 Table 4에서는 질문 Attention을 커버리지 가중치로 쓰는 방법이 Attention 순위 선택을 앞섰다. Study5에서는 전역 질문 Attention 상위 64개를 고르는 H가 SmolVLM에 이식한 전역 커버리지 A를 앞섰다. 이 결과에서 모델과 평가 조건에 따라 두 선택 기준의 상대 성능이 언제, 왜 바뀌는지라는 다음 연구 질문이 생겼다. [CoverPruner 원논문 Table 4](https://arxiv.org/pdf/2609.03158v1#page=7)
 
 Candidate79의 완전한 독립성은 미확정이고, 보조 비교에는 다중 비교 보정을 적용하지 않았다. 모든 결과는 단일 모델·K64·POPE 객체 존재 판별 조건에 한정된다.
 
