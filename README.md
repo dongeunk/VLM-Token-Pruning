@@ -45,7 +45,7 @@ flowchart TD
     R --> T2["CoverPruner 중심<br/>공간별 최소 토큰 보장 추가"]
     T1 --> S2["Study 2<br/>Coverage 기반 지역별 토큰 배분"]
     T2 --> S4["Study 4<br/>공간별 대표 토큰 선택 기준 비교"]
-    S4 --> S5["Study 5<br/>공간 제약과 토큰 선택 기준의 효과 분리"]
+    S4 --> S5["Study 5<br/>Study4 제안 방법의 성능 향상 요인 분석"]
 ```
 
 [두 연구 방향의 초기 계획과 실제 구현](docs/RESEARCH_FLOW.md)
