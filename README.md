@@ -12,10 +12,10 @@
 
 | 실험 | 연구 내용 |
 |---|---|
-| [Study1](research/first_study/README.md) | 공간별 최소 토큰 보장 |
-| [Study2](research/second_study/README.md) | Coverage 기반 지역별 토큰 배분 |
-| [Study4](study4/README.md) | Attention과 Coverage를 결합한 가지치기 방법 제안 |
-| [Study5](study5/README.md) | 제안 방법의 검증 및 구성 요소별 분석 |
+| [Study1](research/first_study/README.md) | 공간별 최소 토큰 보장이 정보 손실을 줄이고 정확도를 높일 수 있는가? |
+| [Study2](research/second_study/README.md) | Laplacian보다 Coverage를 이용한 지역별 토큰 배분이 효과적인가? |
+| [Study4](study4/README.md) | 공간별 대표 토큰 선택과 Coverage를 결합하면 기존 가지치기 성능을 개선할 수 있는가? |
+| [Study5](study5/README.md) | Study4에서 관찰된 성능 향상은 어떤 구성 요소에서 비롯되었는가? |
 
 > ※ 연구 이력과의 일관성을 위해 기존 실험 번호를 유지했으며, 중단된 Study3은 공개 대상에서 제외했다.
 
